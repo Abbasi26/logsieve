@@ -8,8 +8,12 @@ from dataclasses import dataclass
 from logsieve.models import LogEvent
 from logsieve.patterns.matcher import Pattern
 
+# https://learn.microsoft.com/en-us/windows/win32/com/structure-of-com-error-codes
 FACILITY_NAMES = {
     0: "null",
+    1: "RPC",
+    2: "Dispatch",
+    3: "Storage",
     4: "ITF",
     7: "Win32",
     8: "Windows",

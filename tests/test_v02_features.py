@@ -33,6 +33,31 @@ def test_code_forms_reads_hex_signed_and_unsigned():
     assert win32.facility == 7 and win32.code == 12007
 
 
+def test_code_forms_reports_documented_facility_names():
+    expected_names = {
+        0: "null",
+        1: "RPC",
+        2: "Dispatch",
+        3: "Storage",
+        4: "ITF",
+        7: "Win32",
+        8: "Windows",
+        36: "Windows Update",
+    }
+    for facility, expected_name in expected_names.items():
+        forms = code_forms(f"0x{0x80000001 | (facility << 16):08X}")
+        assert forms is not None
+        assert forms.facility == facility
+        assert forms.facility_name == expected_name
+        assert forms.code == 1
+
+    unknown = code_forms("0x87FF0001")
+    assert unknown is not None
+    assert unknown.facility == 2047
+    assert unknown.facility_name == ""
+    assert unknown.code == 1
+
+
 def test_explain_finds_pattern_by_hex_decimal_id_and_log_line():
     patterns = load_builtin()
     for query in ("0x8024402C", "-2145107924", "wu-name-not-resolved", "WU_E_PT_WINHTTP_NAME_NOT_RESOLVED",
