@@ -11,3 +11,6 @@ agent-tools/
 uploads/
 .tmp/
 contrib/cmtraceopen-bridge/target/
+test-results/
+playwright-report/
+.oc-tmp/

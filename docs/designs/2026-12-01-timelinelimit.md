@@ -60,7 +60,7 @@ Markdown, HTML und JSON zeigen dieselben Ereignisse in derselben Reihenfolge.
 
 1. Vor Umsetzung den Bestand erneut prüfen; keine vorhandene Funktion verdoppeln.
 2. Zuerst offline und deterministisch Tests schreiben. Neue Dateiinhalte nur
-   unter `./.oc-tmp/`; bei pytest `--basetemp=./.oc-tmp/pytest` verwenden.
+   in einem temporären Testverzeichnis; bei pytest einem `--basetemp` in einem temporären Testverzeichnis verwenden.
    Feste UTC-Zeitstempel, eindeutige Nachrichten `entry-0001` usw., keine echten
    Namen oder Hosts; Fehler und kritische Ereignisse mit Info/Warnung mischen.
 3. Über `main` mit `--format all` alle drei Reportdateien erzeugen; nur deren
