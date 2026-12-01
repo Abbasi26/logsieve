@@ -33,9 +33,9 @@ def _parser() -> argparse.ArgumentParser:
     diagnose.add_argument("--output", type=Path, help="report file or directory")
     diagnose.add_argument(
         "--format",
-        choices=("md", "html", "json", "both", "all"),
+        choices=("md", "html", "json", "sarif", "both", "all"),
         dest="fmt",
-        help="both = md and html; all = md, html, and json",
+        help="sarif = SARIF 2.1.0; both = md and html; all = md, html, and json",
     )
     diagnose.add_argument("--vault", type=Path, help="write an encrypted mapping here")
     diagnose.add_argument("--vault-key", type=Path, help="Fernet key file (default: <vault>.key)")
@@ -131,6 +131,8 @@ def _resolve_format(output: Path | None, fmt: str | None) -> str:
         return "html"
     if output.suffix.lower() == ".json":
         return "json"
+    if output.suffix.lower() == ".sarif":
+        return "sarif"
     if output.suffix.lower() in {".md", ".markdown"}:
         return "md"
     return "both"
@@ -207,7 +209,12 @@ def _diagnose(args: argparse.Namespace) -> int:
         sys.stdout.write(payload_text(outcome.payload) + "\n")
         print("logsieve: model payload is on stdout; nothing was sent", file=sys.stderr)
         return 0
-    stdout_text = outcome.json_text if fmt == "json" else outcome.markdown
+    if fmt == "json":
+        stdout_text = outcome.json_text
+    elif fmt == "sarif":
+        stdout_text = outcome.sarif
+    else:
+        stdout_text = outcome.markdown
     if outcome.llm_error:
         print(f"logsieve: model request failed ({outcome.llm_error})", file=sys.stderr)
         if args.output is None:
