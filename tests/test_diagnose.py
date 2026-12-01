@@ -36,7 +36,7 @@ def _write_diagnose_log(path: Path) -> None:
     path.write_text("2026-10-21T08:01:05Z ERROR failed 0x8024402C\n", encoding="utf-8")
 
 
-@pytest.mark.parametrize("suffix", [".md", ".html", ".json"])
+@pytest.mark.parametrize("suffix", [".md", ".html", ".json", ".sarif"])
 def test_output_format_is_inferred_from_file_suffix(tmp_path: Path, suffix: str):
     log = tmp_path / "notes.log"
     _write_diagnose_log(log)
@@ -50,8 +50,84 @@ def test_output_format_is_inferred_from_file_suffix(tmp_path: Path, suffix: str)
     assert {path.name for path in output_dir.iterdir()} == {target.name}
     content = target.read_text(encoding="utf-8")
     assert content
-    if suffix == ".json":
+    if suffix in {".json", ".sarif"}:
         json.loads(content)
+
+
+def test_sarif_stdout_is_redacted_and_offline(tmp_path: Path, monkeypatch, capsys):
+    def boom(*_args, **_kwargs):
+        raise AssertionError("urlopen should not be called")
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    log = tmp_path / "notes.log"
+    original = "ada.example@northwind.example"
+    log.write_text(
+        f"2026-10-21T08:01:05Z ERROR user {original} failed 0x8024402C\n",
+        encoding="utf-8",
+    )
+
+    code = main(["diagnose", str(log), "--format", "sarif"])
+
+    assert code == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["version"] == "2.1.0"
+    assert document["$schema"].endswith("sarif-2.1.0.json")
+    run = document["runs"][0]
+    assert run["tool"]["driver"]["name"] == "logsieve"
+    assert len(run["results"]) == 1
+    rule = run["tool"]["driver"]["rules"][0]
+    result = run["results"][0]
+    assert rule["id"] == result["ruleId"] == "wu-name-not-resolved"
+    assert rule["shortDescription"]["text"]
+    assert result["ruleIndex"] == 0
+    assert result["level"] == "error"
+    assert result["properties"]["eventCount"] == 1
+    blob = json.dumps(document)
+    assert original.casefold() not in blob.casefold()
+    assert "LS_EMAIL_" in blob
+
+
+@pytest.mark.parametrize("text", ["", "2026-10-21T08:01:05Z INFO all good\n"])
+def test_sarif_without_findings_is_valid(tmp_path: Path, capsys, text: str):
+    log = tmp_path / "notes.log"
+    log.write_text(text, encoding="utf-8")
+
+    code = main(["diagnose", str(log), "--format", "sarif"])
+
+    assert code == 0
+    run = json.loads(capsys.readouterr().out)["runs"][0]
+    assert run["tool"]["driver"]["rules"] == []
+    assert run["results"] == []
+
+
+def test_sarif_output_directory_uses_report_name(tmp_path: Path):
+    log = tmp_path / "notes.log"
+    _write_diagnose_log(log)
+    output = tmp_path / "output"
+    output.mkdir()
+
+    code = main(["diagnose", str(log), "--format", "sarif", "--output", str(output)])
+
+    assert code == 0
+    assert {path.name for path in output.iterdir()} == {"report.sarif"}
+    json.loads((output / "report.sarif").read_text(encoding="utf-8"))
+
+
+def test_sarif_leak_check_refuses_output(tmp_path: Path, monkeypatch, capsys):
+    original = "ada.example@northwind.example"
+    log = tmp_path / "notes.log"
+    log.write_text(
+        f"2026-10-21T08:01:05Z ERROR user {original} failed 0x8024402C\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("logsieve.pipeline.render_sarif", lambda _report: original)
+    output = tmp_path / "diagnosis.sarif"
+
+    code = main(["diagnose", str(log), "--format", "sarif", "--output", str(output)])
+
+    assert code == 2
+    assert not output.exists()
+    assert "refusing to write" in capsys.readouterr().err
 
 
 def test_all_formats_with_file_output_path(tmp_path: Path):

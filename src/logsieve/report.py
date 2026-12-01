@@ -519,5 +519,61 @@ def render_json(report: Report, timeline_limit: int = 200) -> str:
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+
+
+def _sarif_level(severity: str) -> str:
+    if severity in {"critical", "error"}:
+        return "error"
+    if severity == "warning":
+        return "warning"
+    return "note"
+
+
+def render_sarif(report: Report) -> str:
+    """SARIF 2.1.0 results built only from redacted findings and pattern metadata."""
+    rules: list[dict] = []
+    rule_indexes: dict[str, int] = {}
+    results: list[dict] = []
+    for finding in report.diagnosis.findings:
+        pattern = finding.pattern
+        if pattern.id not in rule_indexes:
+            rule_indexes[pattern.id] = len(rules)
+            rules.append(
+                {
+                    "id": pattern.id,
+                    "shortDescription": {"text": pattern.title},
+                    "fullDescription": {"text": pattern.explanation.strip()},
+                    "properties": {
+                        "area": pattern.area,
+                        "category": pattern.category,
+                    },
+                }
+            )
+        message = pattern.title
+        if finding.samples:
+            message += ": " + " | ".join(finding.samples)
+        results.append(
+            {
+                "ruleId": pattern.id,
+                "ruleIndex": rule_indexes[pattern.id],
+                "level": _sarif_level(pattern.severity),
+                "message": {"text": message},
+                "properties": {"eventCount": finding.count},
+            }
+        )
+    document = {
+        "$schema": SARIF_SCHEMA,
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "logsieve", "rules": rules}},
+                "results": results,
+            }
+        ],
+    }
+    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)

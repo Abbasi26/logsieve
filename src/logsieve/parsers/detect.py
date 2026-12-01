@@ -26,7 +26,7 @@ SKIP_SUFFIXES = {
     ".dll",
     ".pyc",
 }
-SKIP_NAMES = {"logsieve-vault.json", "report.md", "report.html", "report.json"}
+SKIP_NAMES = {"logsieve-vault.json", "report.md", "report.html", "report.json", "report.sarif"}
 
 
 def parse_path(path: Path, parser: str = "auto") -> ParseResult:

@@ -63,7 +63,7 @@ The names in that reveal line are fictional (`northwind.example`, TEST-NET-3, th
 logsieve diagnose C:\Windows\CCM\Logs I:\Intune\Logs --output C:\Temp\logsieve-out --vault C:\Temp\logsieve-vault.json
 ```
 
-`--output` as a directory writes `report.md` and `report.html` (`--format all` adds `report.json`). A path ending in `.md`, `.html`, or `.json` writes that file. With no `--output`, Markdown goes to stdout.
+`--output` as a directory writes `report.md` and `report.html` (`--format all` adds `report.json`). A path ending in `.md`, `.html`, `.json`, or `.sarif` selects that format. With no `--output`, Markdown goes to stdout unless `--format` selects a machine-readable format.
 
 The report has the error timeline, every matched pattern (confidence, whether it is uncertain, the public source, a redacted sample), a suspected cause, and checks. The cause is a ranking hint. Where one code is listed as a possible symptom of another, the report says so, and it says that the link is not proof. logsieve does not change the device.
 
@@ -135,10 +135,13 @@ logsieve explain --open 0x8024402C    # print only the first source URL
 
 ```bash
 logsieve diagnose .\Logs --format json > diagnosis.json
+logsieve diagnose .\Logs --format sarif > diagnosis.sarif
 logsieve diagnose .\Logs --format all --output .\out    # report.md, report.html, report.json
 ```
 
 `report.json` (schema `1`) holds the suspected cause, every finding with samples and sources, the next steps, and the redacted error timeline. It is built from the same redacted fields as the other reports and goes through the same leak check, so a ticket system or SIEM can ingest it without the original names.
+
+SARIF output uses SARIF 2.1.0 and emits one aggregated result per matched pattern. Each result references a deduplicated rule by pattern id and title, records the event count, and includes only redacted samples; it does not invent source locations. A directory output writes `report.sarif`, while a `.sarif` output path selects the format automatically. SARIF is opt-in and is not added by `--format all`. The usual redaction options still apply, including the documented risks of `--no-redact` and the keep options. Import support varies between code-scanning tools because these log findings have no file and line locations.
 
 ## Add your own patterns
 

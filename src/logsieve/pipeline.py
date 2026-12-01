@@ -15,7 +15,7 @@ from logsieve.parsers import iter_input_files, parse_path
 from logsieve.patterns.matcher import LIBRARY_DIR, load_patterns, match_events
 from logsieve.pseudo import Mapping, RedactOptions, Session, find_leaks, save_mapping
 from logsieve.pseudo.vault import DEFAULT_ITERATIONS
-from logsieve.report import Report, redaction_note, render_html, render_json, render_markdown, utcnow
+from logsieve.report import Report, redaction_note, render_html, render_json, render_markdown, render_sarif, utcnow
 
 
 @dataclass
@@ -32,6 +32,7 @@ class Outcome:
     mapping: Mapping
     wrote: list[Path] = field(default_factory=list)
     json_text: str = ""
+    sarif: str = ""
 
 
 def _sort_key(event: LogEvent) -> tuple:
@@ -111,7 +112,14 @@ def _basename_display(path: str) -> str:
     return path.replace("\\", "/").rsplit("/", 1)[-1]
 
 
-def write_reports(output: Path, fmt: str, markdown: str, html: str, json_text: str = "") -> list[Path]:
+def write_reports(
+    output: Path,
+    fmt: str,
+    markdown: str,
+    html: str,
+    json_text: str = "",
+    sarif: str = "",
+) -> list[Path]:
     wrote: list[Path] = []
     treat_as_dir = output.is_dir() or (not output.exists() and output.suffix == "")
     if treat_as_dir:
@@ -128,10 +136,17 @@ def write_reports(output: Path, fmt: str, markdown: str, html: str, json_text: s
             path = output / "report.json"
             path.write_text(json_text, encoding="utf-8")
             wrote.append(path)
+        if fmt == "sarif":
+            path = output / "report.sarif"
+            path.write_text(sarif, encoding="utf-8")
+            wrote.append(path)
         return wrote
     output.parent.mkdir(parents=True, exist_ok=True)
     if fmt == "json":
         output.write_text(json_text, encoding="utf-8")
+        return [output]
+    if fmt == "sarif":
+        output.write_text(sarif, encoding="utf-8")
         return [output]
     if fmt == "all":
         stem = output.with_suffix("")
@@ -259,7 +274,9 @@ def execute(
     markdown = render_markdown(report, timeline_limit)
     html = render_html(report, timeline_limit)
     json_text = render_json(report, timeline_limit)
-    report_leaks = len(find_leaks(markdown + "\n" + html + "\n" + json_text, session.mapping)) if options.enabled else 0
+    sarif = render_sarif(report)
+    report_text = "\n".join((markdown, html, json_text, sarif))
+    report_leaks = len(find_leaks(report_text, session.mapping)) if options.enabled else 0
     payload = None
     payload_leaks = 0
     llm_error = None
@@ -277,6 +294,7 @@ def execute(
             markdown = render_markdown(report, timeline_limit)
             html = render_html(report, timeline_limit)
             json_text = render_json(report, timeline_limit)
+            sarif = render_sarif(report)
         else:
             report.llm_note = (
                 f"a completion was requested from {llm_url} model {llm_model}."
@@ -286,14 +304,16 @@ def execute(
             markdown = render_markdown(report, timeline_limit)
             html = render_html(report, timeline_limit)
             json_text = render_json(report, timeline_limit)
-            report_leaks = len(find_leaks(markdown + "\n" + html + "\n" + json_text, session.mapping))
+            sarif = render_sarif(report)
+            report_leaks = len(find_leaks("\n".join((markdown, html, json_text, sarif)), session.mapping))
     wrote: list[Path] = []
     if output is not None and report_leaks == 0:
-        wrote = write_reports(output, fmt, markdown, html, json_text)
+        wrote = write_reports(output, fmt, markdown, html, json_text, sarif)
     return Outcome(
         markdown=markdown,
         html=html,
         json_text=json_text,
+        sarif=sarif,
         payload=payload,
         report_leaks=report_leaks,
         payload_leaks=payload_leaks,
