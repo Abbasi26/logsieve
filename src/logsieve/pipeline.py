@@ -173,6 +173,8 @@ def execute(
     until: datetime | None = None,
     timeline_limit: int = 200,
 ) -> Outcome:
+    if timeline_limit < 0:
+        raise LogsieveError("--timeline-limit must be >= 0", code=2)
     options = options or RedactOptions()
     if (llm_url or show_payload) and not options.enabled:
         raise LogsieveError(

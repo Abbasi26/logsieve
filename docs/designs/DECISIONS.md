@@ -1,5 +1,16 @@
 # Design decisions
 
+## 2026-12-01: Timeline limit validation
+
+[Specification](2026-12-01-timelinelimit.md)
+
+- Negative `--timeline-limit` values are rejected centrally in `pipeline.execute`
+  with exit code 2 before inputs, vaults, keys, or reports are read or written.
+- `0` remains unlimited; positive values limit only error and critical timeline
+  entries. Event ordering, report totals, truncation text, and JSON schema remain unchanged.
+- Markdown, HTML, and JSON tests extract timeline messages and compare each format
+  with the same chronological expected list.
+
 ## 2026-11-03: Time Window `--since` / `--until` for `logsieve diagnose`
 
 [Specification](2026-11-03-zeitfenster-since-und-until.md)
