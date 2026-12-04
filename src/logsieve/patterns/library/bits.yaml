@@ -1,0 +1,23 @@
+- id: bits-insufficient-range-support
+  title: BITS download lacks HTTP range support
+  constant: BG_E_INSUFFICIENT_RANGE_SUPPORT
+  codes: ["0x80200013"]
+  severity: error
+  confidence: high
+  uncertain: false
+  category: network
+  symptom_of: []
+  area: bits
+  explanation: >
+    BG_E_INSUFFICIENT_RANGE_SUPPORT means the download server does not
+    support the Content-Range header needed for partial downloads.
+    Dynamic content can cause this error. An intermediate proxy can also
+    cause it by removing the Content-Range or Content-Length header.
+    The code alone does not distinguish the server from the proxy.
+  fix_hints:
+    - Confirm the download URL serves a static file and supports HTTP range requests.
+    - Inspect the response headers for Content-Range and Content-Length along the client's download path.
+    - Check whether an intermediate proxy removes these headers or returns the full file for a range request.
+  sources:
+    - https://learn.microsoft.com/en-us/windows/win32/bits/bits-return-values
+  self_test: "BITS download from files.example.test failed with 0x80200013"
