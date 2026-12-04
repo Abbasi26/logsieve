@@ -17,6 +17,12 @@ dependencies = [
   "PyYAML==6.0.3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Abbasi26/logsieve"
+Documentation = "https://github.com/Abbasi26/logsieve#readme"
+Issues = "https://github.com/Abbasi26/logsieve/issues"
+Changelog = "https://github.com/Abbasi26/logsieve/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 dev = ["pytest==9.2.0"]
 
