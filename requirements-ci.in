@@ -2,6 +2,6 @@
 # requirements-ci.txt is compiled from this file with uv; Dependabot (uv ecosystem) updates both.
 cryptography==50.0.2
 python-evtx==0.8.1
-PyYAML==6.0.3
+pyyaml==6.0.4
 pytest==9.2.0
 setuptools==84.2.1
