@@ -2,6 +2,7 @@
 
 ## Next
 
+- Removed internal restore notes and the original agent task prompt (`RESTORE_REPORT.md`, `SPEC.md`) from the repository root.
 - BITS: `explain` and `diagnose` recognize `0x80200013` (`BG_E_INSUFFICIENT_RANGE_SUPPORT`) and provide checks for HTTP range support and response headers.
 - CI: the setuptools build backend is in the hash-pinned `requirements-ci.txt`, and the project is installed with `--no-build-isolation`, so the build no longer downloads an unhashed setuptools.
 - Dependabot: weekly Python updates (uv ecosystem) for `pyproject.toml`, `requirements-ci.in` and the hash-pinned `requirements-ci.txt`. `requirements-ci.txt` is now compiled from `requirements-ci.in` so Dependabot can recompile it with hashes.
