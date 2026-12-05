@@ -77,6 +77,11 @@ def _parser() -> argparse.ArgumentParser:
     diagnose.add_argument("--llm-model", default=DEFAULT_MODEL)
     diagnose.add_argument("--llm-timeout", type=float, default=60)
     diagnose.add_argument(
+        "--fail-on",
+        choices=("error", "finding"),
+        help="exit 4 after writing the report if an error or library finding was observed",
+    )
+    diagnose.add_argument(
         "--show-payload",
         action="store_true",
         help="print the JSON body that would be sent and do not call the network",
@@ -159,6 +164,8 @@ def _parse_utc_iso(value: str) -> datetime:
 
 
 def _diagnose(args: argparse.Namespace) -> int:
+    if args.fail_on and args.show_payload:
+        raise LogsieveError("--fail-on cannot be used with --show-payload", code=2)
     since = _parse_utc_iso(args.since) if args.since else None
     until = _parse_utc_iso(args.until) if args.until else None
     if since and until and until <= since:
@@ -213,6 +220,8 @@ def _diagnose(args: argparse.Namespace) -> int:
         stdout_text = outcome.json_text
     elif fmt == "sarif":
         stdout_text = outcome.sarif
+    elif fmt == "html":
+        stdout_text = outcome.html
     else:
         stdout_text = outcome.markdown
     if outcome.llm_error:
@@ -222,6 +231,10 @@ def _diagnose(args: argparse.Namespace) -> int:
         return 3
     if args.output is None:
         sys.stdout.write(stdout_text)
+    if args.fail_on == "error" and any(event.severity in {"error", "critical"} for event in outcome.events):
+        return 4
+    if args.fail_on == "finding" and outcome.diagnosis.findings:
+        return 4
     return 0
 
 
