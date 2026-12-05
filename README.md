@@ -63,7 +63,7 @@ The names in that reveal line are fictional (`northwind.example`, TEST-NET-3, th
 logsieve diagnose C:\Windows\CCM\Logs I:\Intune\Logs --output C:\Temp\logsieve-out --vault C:\Temp\logsieve-vault.json
 ```
 
-`--output` as a directory writes `report.md` and `report.html` (`--format all` adds `report.json`). A path ending in `.md`, `.html`, `.json`, or `.sarif` selects that format. With no `--output`, Markdown goes to stdout unless `--format` selects a machine-readable format.
+`--output` as a directory writes `report.md` and `report.html` (`--format all` adds `report.json`). A path ending in `.md`, `.html`, `.json`, or `.sarif` selects that format. With no `--output`, Markdown goes to stdout by default; `--format html`, `json`, or `sarif` selects that format. Multi-format output requires an output destination to retain all formats.
 
 The report has the error timeline, every matched pattern (confidence, whether it is uncertain, the public source, a redacted sample), a suspected cause, and checks. The cause is a ranking hint. Where one code is listed as a possible symptom of another, the report says so, and it says that the link is not proof. logsieve does not change the device.
 
@@ -146,6 +146,22 @@ logsieve diagnose .\Logs --format all --output .\out    # report.md, report.html
 
 SARIF output uses SARIF 2.1.0 and emits one aggregated result per matched pattern. Each result references a deduplicated rule by pattern id and title, records the event count, and includes only redacted samples; it does not invent source locations. A directory output writes `report.sarif`, while a `.sarif` output path selects the format automatically. SARIF is opt-in and is not added by `--format all`. The usual redaction options still apply, including the documented risks of `--no-redact` and the keep options. Import support varies between code-scanning tools because these log findings have no file and line locations.
 
+## Gate a local automation on diagnosis results
+
+```bash
+logsieve diagnose ./logs --format json --output ./diagnosis.json --fail-on error
+logsieve diagnose ./logs --fail-on finding
+```
+
+By default, a completed diagnosis exits successfully even when it finds errors. Add
+`--fail-on error` to exit 4 when any parsed event is error or critical, or
+`--fail-on finding` to exit 4 on any matched library pattern, including
+annotations. These checks cover all events in the selected time window, not just
+the displayed timeline. An unmatched error can still fail the error gate.
+The report is still emitted with the usual redaction protections. Input,
+privacy, and model errors keep their existing exit codes. The gate cannot be
+combined with `--show-payload`.
+
 ## Add your own patterns
 
 ```bash
@@ -166,7 +182,7 @@ logsieve diagnose .\Logs --llm --llm-model llama3.2 --vault .\logsieve-vault.jso
 
 `--show-payload` prints the JSON body and does not open a socket. That body is built from the redacted diagnosis and the redacted error lines. logsieve checks that the original identifiers are absent. If one remains, it refuses, does not print the identifier, and exits 2.
 
-Exit codes: `0` success, `1` bad input or no events, `2` refused to write or send, `3` the model request failed and the report was still written. Argument errors also use `2`.
+Exit codes: `0` success, `1` bad input or no events, `2` refused to write or send, `3` the model request failed and the report was still written, `4` the selected `--fail-on` condition matched and the report was still emitted. Argument errors also use `2`.
 
 ## What it reads
 
