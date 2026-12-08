@@ -15,7 +15,7 @@ from logsieve.parsers import iter_input_files, parse_path
 from logsieve.patterns.matcher import LIBRARY_DIR, load_patterns, match_events
 from logsieve.pseudo import Mapping, RedactOptions, Session, find_leaks, save_mapping
 from logsieve.pseudo.vault import DEFAULT_ITERATIONS
-from logsieve.report import Report, redaction_note, render_html, render_json, render_markdown, render_sarif, utcnow
+from logsieve.report import Report, redaction_note, render_html, render_json, render_markdown, render_sarif, render_ticket, utcnow
 
 
 @dataclass
@@ -33,6 +33,7 @@ class Outcome:
     wrote: list[Path] = field(default_factory=list)
     json_text: str = ""
     sarif: str = ""
+    ticket: str = ""
 
 
 def _sort_key(event: LogEvent) -> tuple:
@@ -119,9 +120,15 @@ def write_reports(
     html: str,
     json_text: str = "",
     sarif: str = "",
+    ticket: str = "",
 ) -> list[Path]:
     wrote: list[Path] = []
     treat_as_dir = output.is_dir() or (not output.exists() and output.suffix == "")
+    if fmt == "ticket":
+        path = output / "ticket.txt" if treat_as_dir else output
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(ticket, encoding="utf-8")
+        return [path]
     if treat_as_dir:
         output.mkdir(parents=True, exist_ok=True)
         if fmt in {"md", "both", "all"}:
@@ -191,6 +198,13 @@ def execute(
     if timeline_limit < 0:
         raise LogsieveError("--timeline-limit must be >= 0", code=2)
     options = options or RedactOptions()
+    if fmt == "ticket":
+        if not (options.enabled and options.guids and options.ips):
+            raise LogsieveError("ticket format requires default redaction; keep options are not allowed", code=2)
+        if llm_url or show_payload:
+            raise LogsieveError("ticket format is offline; model options are not allowed", code=2)
+        if output is not None and not output.is_dir() and output.suffix.lower() not in {"", ".txt"}:
+            raise LogsieveError("ticket output must be a .txt file or a directory", code=2)
     if (llm_url or show_payload) and not options.enabled:
         raise LogsieveError(
             "refusing to build or send a model payload when redaction is off",
@@ -277,7 +291,8 @@ def execute(
     html = render_html(report, timeline_limit)
     json_text = render_json(report, timeline_limit)
     sarif = render_sarif(report)
-    report_text = "\n".join((markdown, html, json_text, sarif))
+    ticket = render_ticket(report, timeline_limit) if fmt == "ticket" else ""
+    report_text = "\n".join((markdown, html, json_text, sarif, ticket))
     report_leaks = len(find_leaks(report_text, session.mapping)) if options.enabled else 0
     payload = None
     payload_leaks = 0
@@ -310,12 +325,13 @@ def execute(
             report_leaks = len(find_leaks("\n".join((markdown, html, json_text, sarif)), session.mapping))
     wrote: list[Path] = []
     if output is not None and report_leaks == 0:
-        wrote = write_reports(output, fmt, markdown, html, json_text, sarif)
+        wrote = write_reports(output, fmt, markdown, html, json_text, sarif, ticket)
     return Outcome(
         markdown=markdown,
         html=html,
         json_text=json_text,
         sarif=sarif,
+        ticket=ticket,
         payload=payload,
         report_leaks=report_leaks,
         payload_leaks=payload_leaks,

@@ -1,0 +1,58 @@
+"""Exercise the ticket format through the local CLI."""
+
+import pytest
+
+from logsieve.cli import main
+
+
+def test_ticket_timeline_is_redacted_bounded_and_separate_from_cause(tmp_path, capsys):
+    early = tmp_path / "synthetic-early.log"
+    late = tmp_path / "synthetic-late.log"
+    early.write_text("2026-10-21T08:01:05Z ERROR Windows Update failed with 0x8024402C at laptop.northwind.example\n", encoding="utf-8")
+    late.write_text("".join(
+        f"2026-10-21T08:02:{i:02}Z ERROR recurring download failure\n"
+        for i in range(7)
+    ), encoding="utf-8")
+    assert main(["diagnose", str(late), str(early), "--format", "ticket", "--timeline-limit", "0", "--fail-on", "error"]) == 4
+    stdout = capsys.readouterr().out
+    assert stdout.startswith("logsieve ticket summary\nObserved: 8 events (8 error or critical).")
+    assert stdout.index("synthetic-early.log") < stdout.index("synthetic-late.log")
+    chronology, hypothesis = stdout.split("Possible cause (not confirmed):")
+    assert chronology.count(" | error | ") == 6
+    assert "2 further error events omitted" in chronology
+    assert "0x8024402C" in chronology
+    assert "wu-name-not-resolved" in hypothesis
+    assert "laptop.northwind.example" not in stdout
+    assert "LS_HOST_" in chronology
+
+
+def test_ticket_writes_plain_text_in_directory_and_does_not_change_default_format(tmp_path, capsys):
+    log = tmp_path / "synthetic.log"
+    log.write_text("2026-10-21T08:01:05Z INFO Synthetic startup complete\n", encoding="utf-8")
+    out = tmp_path / "out"
+    assert main(["diagnose", str(log), "--format", "ticket", "--output", str(out)]) == 0
+    assert capsys.readouterr().out == ""
+    assert {p.name for p in out.iterdir()} == {"ticket.txt"}
+    words = (out / "ticket.txt").read_text(encoding="utf-8")
+    assert "No error or critical events in the parsed input." in words
+    assert "Unmatched does not mean harmless." in words
+    assert main(["diagnose", str(log)]) == 0
+    assert capsys.readouterr().out.startswith("# logsieve diagnosis")
+
+
+@pytest.mark.parametrize("forbidden", ["--no-redact", "--keep-ips", "--keep-guids", "--llm", "--show-payload"])
+def test_ticket_refuses_unsafe_combinations_before_output(tmp_path, capsys, forbidden):
+    log = tmp_path / "missing.log"
+    out = tmp_path / "ticket.txt"
+    assert main(["diagnose", str(log), "--format", "ticket", "--output", str(out), forbidden]) == 2
+    assert not out.exists()
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "ticket format" in result.err
+
+
+def test_ticket_rejects_nontext_file_suffix(tmp_path, capsys):
+    out = tmp_path / "report.html"
+    assert main(["diagnose", str(tmp_path / "missing.log"), "--format", "ticket", "--output", str(out)]) == 2
+    assert not out.exists()
+    assert "ticket output must be a .txt file or a directory" in capsys.readouterr().err
