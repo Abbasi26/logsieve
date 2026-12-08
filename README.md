@@ -134,6 +134,22 @@ For a BITS download failure, `logsieve explain 0x80200013` explains missing HTTP
 
 `--open` prints only the first source URL of the first match (one line) so it can be piped to a browser (`logsieve explain --open 0x8024402C | xargs xdg-open`). If no match or no source is found, it prints nothing to stdout, writes a message to stderr, and exits with code `1`.
 
+## Copy a short ticket summary
+
+```bash
+logsieve diagnose ./ConfigMgr ./IME ./Events --format ticket
+logsieve diagnose ./logs --format ticket --output ./ticket.txt
+```
+
+This opt-in plain-text view separates observed errors from the unconfirmed
+library cause and a suggested check. It includes at most six chronological
+error/critical entries (or fewer with a smaller positive `--timeline-limit`),
+marks clipped messages and omitted entries, and counts input warnings.
+An output directory gets `ticket.txt`. Existing report formats are unchanged.
+Ticket mode is offline and requires full default redaction; it refuses
+`--llm`, `--show-payload`, `--no-redact` and both keep flags. Review the
+summary before pasting: heuristic redaction can miss identifiers.
+
 ## Machine-readable output
 
 ```bash

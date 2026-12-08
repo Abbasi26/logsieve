@@ -6,6 +6,7 @@ import html
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from unicodedata import category
 
 from logsieve.cause import Diagnosis, Finding, format_timestamp
 from logsieve.models import LogEvent
@@ -202,6 +203,44 @@ def render_markdown(report: Report, timeline_limit: int = 200) -> str:
     lines.extend(["", "## Limitations", ""])
     lines.extend(f"- {item}" for item in LIMITATIONS)
     lines.append("")
+    return "\n".join(lines)
+
+
+def _ticket_line(value: str) -> str:
+    """Keep log text on one line and remove terminal/bidi controls."""
+    clean = "".join(" " if category(ch).startswith("C") else ch for ch in value)
+    return " ".join(clean.split())
+
+
+def render_ticket(report: Report, timeline_limit: int = 200) -> str:
+    errors = [event for event in report.events if event.severity in {"error", "critical"}]
+    limit = min(timeline_limit, 6) if timeline_limit else 6
+    diagnosis = report.diagnosis
+    lines = [
+        "logsieve ticket summary",
+        f"Observed: {report.event_count} events ({len(errors)} error or critical).",
+        f"Input warnings: {len(report.warnings)}. See full report for details.",
+        "",
+        "Observed error timeline (UTC, earliest first):",
+    ]
+    if not errors:
+        lines.append("- No error or critical events in the parsed input.")
+    for event in errors[:limit]:
+        source = (event.display_source or "").replace("\\", "/").rsplit("/", 1)[-1]
+        message = _ticket_line(event.display_message or "")
+        if len(message) > 360:
+            message = message[:360] + " [excerpt]"
+        lines.append(f"- {format_timestamp(event.timestamp)} | {event.severity} | {_ticket_line(source)} | {message}")
+    if len(errors) > limit:
+        lines.append(f"- {len(errors) - limit} further error events omitted; see full report.")
+    lines.extend(["", "Possible cause (not confirmed):"])
+    if diagnosis.primary is None:
+        lines.append("- No ranked library cause. Unmatched does not mean harmless.")
+    else:
+        lines.append(f"- {_ticket_line(_finding_line(diagnosis.primary))}")
+        if diagnosis.steps:
+            lines.append(f"- Suggested check: {_ticket_line(diagnosis.steps[0])}")
+    lines.extend(["", "Review before sharing: heuristic redaction can miss identifiers.", ""])
     return "\n".join(lines)
 
 

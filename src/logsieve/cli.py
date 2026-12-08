@@ -33,9 +33,9 @@ def _parser() -> argparse.ArgumentParser:
     diagnose.add_argument("--output", type=Path, help="report file or directory")
     diagnose.add_argument(
         "--format",
-        choices=("md", "html", "json", "sarif", "both", "all"),
+        choices=("md", "html", "json", "sarif", "ticket", "both", "all"),
         dest="fmt",
-        help="sarif = SARIF 2.1.0; both = md and html; all = md, html, and json",
+        help="ticket = short redacted plain text; sarif = SARIF 2.1.0; both = md and html; all = md, html, and json",
     )
     diagnose.add_argument("--vault", type=Path, help="write an encrypted mapping here")
     diagnose.add_argument("--vault-key", type=Path, help="Fernet key file (default: <vault>.key)")
@@ -220,6 +220,8 @@ def _diagnose(args: argparse.Namespace) -> int:
         stdout_text = outcome.json_text
     elif fmt == "sarif":
         stdout_text = outcome.sarif
+    elif fmt == "ticket":
+        stdout_text = outcome.ticket
     elif fmt == "html":
         stdout_text = outcome.html
     else:
