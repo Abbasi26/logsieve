@@ -219,10 +219,11 @@ def render_ticket(report: Report, timeline_limit: int = 200) -> str:
     lines = [
         "logsieve ticket summary",
         f"Observed: {report.event_count} events ({len(errors)} error or critical).",
-        f"Input warnings: {len(report.warnings)}. See full report for details.",
-        "",
-        "Observed error timeline (UTC, earliest first):",
+        f"Input warnings: {len(report.warnings)}.",
     ]
+    if report.warnings:
+        lines.append("- Coverage may be incomplete. Rerun locally with --format md to review the warnings before acting.")
+    lines.extend(["", "Observed error timeline (dated events in UTC, earliest first; undated events last):"])
     if not errors:
         lines.append("- No error or critical events in the parsed input.")
     for event in errors[:limit]:
@@ -230,7 +231,8 @@ def render_ticket(report: Report, timeline_limit: int = 200) -> str:
         message = _ticket_line(event.display_message or "")
         if len(message) > 360:
             message = message[:360] + " [excerpt]"
-        lines.append(f"- {format_timestamp(event.timestamp)} | {event.severity} | {_ticket_line(source)} | {message}")
+        when = format_timestamp(event.timestamp) if event.timestamp is not None else "Unknown time"
+        lines.append(f"- {when} | {event.severity} | {_ticket_line(source)} | {message}")
     if len(errors) > limit:
         lines.append(f"- {len(errors) - limit} further error events omitted; see full report.")
     lines.extend(["", "Possible cause (not confirmed):"])
