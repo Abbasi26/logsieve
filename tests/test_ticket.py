@@ -70,7 +70,7 @@ def test_ticket_distinguishes_undated_errors_and_partial_coverage(tmp_path, caps
     assert "Input warnings: 0." in full
     assert "Coverage may be incomplete" not in full
     assert "undated events last" in full
-    assert full.index("synthetic timed failure") < full.index("Unknown time | error | synthetic.log | synthetic untimed note")
+    assert full.index("synthetic timed failure") < full.index("Unknown time | error | synthetic.log | ERROR synthetic untimed note")
 
     assert main(["diagnose", str(log), "--format", "ticket", "--since", "2026-10-21T08:00:00Z"]) == 0
     filtered = capsys.readouterr().out
