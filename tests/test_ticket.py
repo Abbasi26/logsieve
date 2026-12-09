@@ -56,3 +56,26 @@ def test_ticket_rejects_nontext_file_suffix(tmp_path, capsys):
     assert main(["diagnose", str(tmp_path / "missing.log"), "--format", "ticket", "--output", str(out)]) == 2
     assert not out.exists()
     assert "ticket output must be a .txt file or a directory" in capsys.readouterr().err
+
+
+def test_ticket_distinguishes_undated_errors_and_partial_coverage(tmp_path, capsys):
+    log = tmp_path / "synthetic.log"
+    log.write_text(
+        "ERROR synthetic untimed note\n"
+        "2026-10-21T08:01:05Z ERROR synthetic timed failure\n",
+        encoding="utf-8",
+    )
+    assert main(["diagnose", str(log), "--format", "ticket"]) == 0
+    full = capsys.readouterr().out
+    assert "Input warnings: 0." in full
+    assert "Coverage may be incomplete" not in full
+    assert "undated events last" in full
+    assert full.index("synthetic timed failure") < full.index("Unknown time | error | synthetic.log | ERROR synthetic untimed note")
+
+    assert main(["diagnose", str(log), "--format", "ticket", "--since", "2026-10-21T08:00:00Z"]) == 0
+    filtered = capsys.readouterr().out
+    assert "Observed: 1 events (1 error or critical)." in filtered
+    assert "Input warnings: 1." in filtered
+    assert "Coverage may be incomplete. Rerun locally with --format md" in filtered
+    assert "synthetic untimed note" not in filtered
+    assert "event(s) without a timestamp were excluded" not in filtered
