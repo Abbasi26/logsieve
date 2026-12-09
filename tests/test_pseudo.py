@@ -1,3 +1,4 @@
+import json
 import os
 import stat
 from pathlib import Path
@@ -103,3 +104,16 @@ def test_keyfile_mode(tmp_path: Path):
     if os.name == "posix":
         assert stat.S_IMODE(key.stat().st_mode) == 0o600
     assert load_mapping(path, key_path=key).reveal(mapping.token("HOST", HOST, HOST)) == HOST
+
+
+def test_vault_accepts_historic_whitespace_in_fernet_token(tmp_path: Path):
+    session = Session()
+    masked = session.redact(EMAIL)
+    path = tmp_path / "vault.json"
+    save_mapping(session.mapping, path, passphrase="compatibility fixture", iterations=1000)
+    envelope = json.loads(path.read_text(encoding="utf-8"))
+    token = envelope["ciphertext"]
+    envelope["ciphertext"] = token[:20] + "\n" + token[20:]
+    path.write_text(json.dumps(envelope), encoding="utf-8")
+
+    assert load_mapping(path, passphrase="compatibility fixture").reveal(masked) == EMAIL
