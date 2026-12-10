@@ -1,5 +1,7 @@
 """Exercise the ticket format through the local CLI."""
 
+import os
+
 import pytest
 
 from logsieve.cli import main
@@ -79,3 +81,49 @@ def test_ticket_distinguishes_undated_errors_and_partial_coverage(tmp_path, caps
     assert "Coverage may be incomplete. Rerun locally with --format md" in filtered
     assert "synthetic untimed note" not in filtered
     assert "event(s) without a timestamp were excluded" not in filtered
+
+
+@pytest.mark.parametrize("kind", ["direct", "hardlink", "symlink", "input-directory"])
+def test_ticket_refuses_to_replace_an_input_log(tmp_path, capsys, kind):
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    log = logs / "ticket.txt"
+    original = b"2026-10-21T08:01:05Z ERROR Synthetic input must survive\n"
+    log.write_bytes(original)
+    target = log
+    source = log
+    if kind == "hardlink":
+        target = tmp_path / "alias.txt"
+        try:
+            os.link(log, target)
+        except OSError:
+            pytest.skip("hard links are unavailable on this filesystem")
+    if kind == "symlink":
+        target = tmp_path / "alias.txt"
+        try:
+            target.symlink_to(log)
+        except OSError:
+            pytest.skip("symlinks are unavailable on this filesystem")
+    if kind == "input-directory":
+        source = logs
+        target = logs
+
+    assert main(["diagnose", str(source), "--format", "ticket", "--output", str(target)]) == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "ticket output would overwrite an input log" in result.err
+    assert log.read_bytes() == original
+    if kind in {"hardlink", "symlink"}:
+        assert target.read_bytes() == original
+
+
+def test_ticket_can_refresh_an_existing_separate_report(tmp_path, capsys):
+    log = tmp_path / "source.txt"
+    target = tmp_path / "ticket.txt"
+    original = b"2026-10-21T08:01:05Z ERROR Synthetic input must survive\n"
+    log.write_bytes(original)
+    target.write_text("Old ticket text", encoding="utf-8")
+    assert main(["diagnose", str(log), "--format", "ticket", "--output", str(target)]) == 0
+    assert capsys.readouterr().out == ""
+    assert target.read_text(encoding="utf-8").startswith("logsieve ticket summary")
+    assert log.read_bytes() == original
