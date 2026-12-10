@@ -45,13 +45,29 @@ def _sort_key(event: LogEvent) -> tuple:
     return (0, stamp - datetime(1970, 1, 1, tzinfo=timezone.utc), event.order)
 
 
-def collect_events(paths: list[Path], parser: str) -> tuple[list[LogEvent], list[str]]:
+def collect_events(
+    paths: list[Path], parser: str, *, ticket_destination: Path | None = None
+) -> tuple[list[LogEvent], list[str]]:
     try:
         files = iter_input_files(paths)
     except FileNotFoundError as exc:
         raise LogsieveError(f"input not found: {exc}") from exc
     if not files:
         raise LogsieveError("no input files")
+    if ticket_destination is not None:
+        try:
+            target = ticket_destination.stat()
+        except FileNotFoundError:
+            pass  # A fresh destination cannot be an existing input.
+        except OSError as exc:
+            raise LogsieveError("cannot verify ticket output path; choose a different --output", code=2) from exc
+        else:
+            try:
+                conflicts = any(os.path.samestat(target, source.stat()) for source in files)
+            except OSError as exc:
+                raise LogsieveError("cannot verify ticket output against the input logs", code=2) from exc
+            if conflicts:
+                raise LogsieveError("ticket output would overwrite an input log; choose a different --output", code=2)
     events: list[LogEvent] = []
     warnings: list[str] = []
     order = 0
@@ -113,6 +129,18 @@ def _basename_display(path: str) -> str:
     return path.replace("\\", "/").rsplit("/", 1)[-1]
 
 
+def _ticket_path(output: Path) -> Path:
+    if output.is_dir() or (not output.exists() and output.suffix == ""):
+        return output / "ticket.txt"
+    return output
+
+
+def _write_ticket(path: Path, ticket: str) -> list[Path]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(ticket, encoding="utf-8")
+    return [path]
+
+
 def write_reports(
     output: Path,
     fmt: str,
@@ -125,10 +153,7 @@ def write_reports(
     wrote: list[Path] = []
     treat_as_dir = output.is_dir() or (not output.exists() and output.suffix == "")
     if fmt == "ticket":
-        path = output / "ticket.txt" if treat_as_dir else output
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(ticket, encoding="utf-8")
-        return [path]
+        return _write_ticket(_ticket_path(output), ticket)
     if treat_as_dir:
         output.mkdir(parents=True, exist_ok=True)
         if fmt in {"md", "both", "all"}:
@@ -198,6 +223,7 @@ def execute(
     if timeline_limit < 0:
         raise LogsieveError("--timeline-limit must be >= 0", code=2)
     options = options or RedactOptions()
+    ticket_destination = None
     if fmt == "ticket":
         if not (options.enabled and options.guids and options.ips):
             raise LogsieveError("ticket format requires default redaction; keep options are not allowed", code=2)
@@ -205,12 +231,14 @@ def execute(
             raise LogsieveError("ticket format is offline; model options are not allowed", code=2)
         if output is not None and not output.is_dir() and output.suffix.lower() not in {"", ".txt"}:
             raise LogsieveError("ticket output must be a .txt file or a directory", code=2)
+        if output is not None:
+            ticket_destination = _ticket_path(output)
     if (llm_url or show_payload) and not options.enabled:
         raise LogsieveError(
             "refusing to build or send a model payload when redaction is off",
             code=2,
         )
-    events, warnings = collect_events(paths, parser)
+    events, warnings = collect_events(paths, parser, ticket_destination=ticket_destination)
 
     # Time window filter
     if since is not None or until is not None:
@@ -325,7 +353,10 @@ def execute(
             report_leaks = len(find_leaks("\n".join((markdown, html, json_text, sarif)), session.mapping))
     wrote: list[Path] = []
     if output is not None and report_leaks == 0:
-        wrote = write_reports(output, fmt, markdown, html, json_text, sarif, ticket)
+        if ticket_destination is not None:
+            wrote = _write_ticket(ticket_destination, ticket)
+        else:
+            wrote = write_reports(output, fmt, markdown, html, json_text, sarif, ticket)
     return Outcome(
         markdown=markdown,
         html=html,

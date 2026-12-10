@@ -145,7 +145,7 @@ This opt-in plain-text view separates observed errors from the unconfirmed
 library cause and a suggested check. It includes at most six chronological
 error/critical entries (or fewer with a smaller positive `--timeline-limit`),
 marks clipped messages and omitted entries, and counts input warnings.
-An output directory gets `ticket.txt`. Existing report formats are unchanged.
+An output directory gets `ticket.txt`. Choose an output outside directories you scan: ticket output refuses to replace any input log. A separate existing ticket file can still be refreshed. Other report formats are unchanged.
 Ticket mode is offline and requires full default redaction; it refuses
 `--llm`, `--show-payload`, `--no-redact` and both keep flags. Review the
 summary before pasting: heuristic redaction can miss identifiers.
