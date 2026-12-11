@@ -46,7 +46,11 @@ def _sort_key(event: LogEvent) -> tuple:
 
 
 def collect_events(
-    paths: list[Path], parser: str, *, ticket_destination: Path | None = None
+    paths: list[Path],
+    parser: str,
+    *,
+    destinations: list[Path] | None = None,
+    output_label: str = "report",
 ) -> tuple[list[LogEvent], list[str]]:
     try:
         files = iter_input_files(paths)
@@ -54,20 +58,20 @@ def collect_events(
         raise LogsieveError(f"input not found: {exc}") from exc
     if not files:
         raise LogsieveError("no input files")
-    if ticket_destination is not None:
+    for destination in destinations or ():
         try:
-            target = ticket_destination.stat()
+            target = destination.stat()
         except FileNotFoundError:
             pass  # A fresh destination cannot be an existing input.
         except OSError as exc:
-            raise LogsieveError("cannot verify ticket output path; choose a different --output", code=2) from exc
+            raise LogsieveError(f"cannot verify {output_label} output path; choose a different --output", code=2) from exc
         else:
             try:
                 conflicts = any(os.path.samestat(target, source.stat()) for source in files)
             except OSError as exc:
-                raise LogsieveError("cannot verify ticket output against the input logs", code=2) from exc
+                raise LogsieveError(f"cannot verify {output_label} output against the input logs", code=2) from exc
             if conflicts:
-                raise LogsieveError("ticket output would overwrite an input log; choose a different --output", code=2)
+                raise LogsieveError(f"{output_label} output would overwrite an input log; choose a different --output", code=2)
     events: list[LogEvent] = []
     warnings: list[str] = []
     order = 0
@@ -135,10 +139,31 @@ def _ticket_path(output: Path) -> Path:
     return output
 
 
-def _write_ticket(path: Path, ticket: str) -> list[Path]:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(ticket, encoding="utf-8")
-    return [path]
+def _report_paths(output: Path, fmt: str) -> list[tuple[Path, str]]:
+    if fmt == "ticket":
+        return [(_ticket_path(output), "ticket")]
+    if output.is_dir() or (not output.exists() and output.suffix == ""):
+        kinds = {"both": ("md", "html"), "all": ("md", "html", "json")}.get(fmt)
+        if kinds is None:
+            kinds = (fmt,) if fmt in {"md", "html", "json", "sarif"} else ()
+        return [(output / f"report.{kind}", kind) for kind in kinds]
+    if fmt == "all":
+        stem = output.with_suffix("")
+        return [(stem.with_suffix(f".{kind}"), kind) for kind in ("md", "html", "json")]
+    if fmt == "both":
+        md_path = output if output.suffix.lower() == ".md" else output.with_suffix(".md")
+        html_path = output if output.suffix.lower() == ".html" else output.with_suffix(".html")
+        if md_path == html_path:
+            html_path = output.with_name(output.name + ".html")
+        return [(md_path, "md"), (html_path, "html")]
+    return [(output, fmt if fmt in {"html", "json", "sarif"} else "md")]
+
+
+def _write_reports(plan: list[tuple[Path, str]], contents: dict[str, str]) -> list[Path]:
+    for path, kind in plan:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents[kind], encoding="utf-8")
+    return [path for path, _ in plan]
 
 
 def write_reports(
@@ -150,53 +175,10 @@ def write_reports(
     sarif: str = "",
     ticket: str = "",
 ) -> list[Path]:
-    wrote: list[Path] = []
-    treat_as_dir = output.is_dir() or (not output.exists() and output.suffix == "")
-    if fmt == "ticket":
-        return _write_ticket(_ticket_path(output), ticket)
-    if treat_as_dir:
-        output.mkdir(parents=True, exist_ok=True)
-        if fmt in {"md", "both", "all"}:
-            path = output / "report.md"
-            path.write_text(markdown, encoding="utf-8")
-            wrote.append(path)
-        if fmt in {"html", "both", "all"}:
-            path = output / "report.html"
-            path.write_text(html, encoding="utf-8")
-            wrote.append(path)
-        if fmt in {"json", "all"}:
-            path = output / "report.json"
-            path.write_text(json_text, encoding="utf-8")
-            wrote.append(path)
-        if fmt == "sarif":
-            path = output / "report.sarif"
-            path.write_text(sarif, encoding="utf-8")
-            wrote.append(path)
-        return wrote
-    output.parent.mkdir(parents=True, exist_ok=True)
-    if fmt == "json":
-        output.write_text(json_text, encoding="utf-8")
-        return [output]
-    if fmt == "sarif":
-        output.write_text(sarif, encoding="utf-8")
-        return [output]
-    if fmt == "all":
-        stem = output.with_suffix("")
-        paths = [stem.with_suffix(".md"), stem.with_suffix(".html"), stem.with_suffix(".json")]
-        for path, text in zip(paths, (markdown, html, json_text)):
-            path.write_text(text, encoding="utf-8")
-        return paths
-    if fmt == "both":
-        md_path = output if output.suffix.lower() == ".md" else output.with_suffix(".md")
-        html_path = output if output.suffix.lower() == ".html" else output.with_suffix(".html")
-        if md_path == html_path:
-            html_path = output.with_name(output.name + ".html")
-        md_path.write_text(markdown, encoding="utf-8")
-        html_path.write_text(html, encoding="utf-8")
-        return [md_path, html_path]
-    text = html if fmt == "html" else markdown
-    output.write_text(text, encoding="utf-8")
-    return [output]
+    return _write_reports(
+        _report_paths(output, fmt),
+        {"md": markdown, "html": html, "json": json_text, "sarif": sarif, "ticket": ticket},
+    )
 
 
 def execute(
@@ -223,7 +205,6 @@ def execute(
     if timeline_limit < 0:
         raise LogsieveError("--timeline-limit must be >= 0", code=2)
     options = options or RedactOptions()
-    ticket_destination = None
     if fmt == "ticket":
         if not (options.enabled and options.guids and options.ips):
             raise LogsieveError("ticket format requires default redaction; keep options are not allowed", code=2)
@@ -231,14 +212,16 @@ def execute(
             raise LogsieveError("ticket format is offline; model options are not allowed", code=2)
         if output is not None and not output.is_dir() and output.suffix.lower() not in {"", ".txt"}:
             raise LogsieveError("ticket output must be a .txt file or a directory", code=2)
-        if output is not None:
-            ticket_destination = _ticket_path(output)
     if (llm_url or show_payload) and not options.enabled:
         raise LogsieveError(
             "refusing to build or send a model payload when redaction is off",
             code=2,
         )
-    events, warnings = collect_events(paths, parser, ticket_destination=ticket_destination)
+    report_plan = _report_paths(output, fmt) if output is not None else []
+    events, warnings = collect_events(
+        paths, parser, destinations=[path for path, _ in report_plan],
+        output_label="ticket" if fmt == "ticket" else "report",
+    )
 
     # Time window filter
     if since is not None or until is not None:
@@ -353,10 +336,9 @@ def execute(
             report_leaks = len(find_leaks("\n".join((markdown, html, json_text, sarif)), session.mapping))
     wrote: list[Path] = []
     if output is not None and report_leaks == 0:
-        if ticket_destination is not None:
-            wrote = _write_ticket(ticket_destination, ticket)
-        else:
-            wrote = write_reports(output, fmt, markdown, html, json_text, sarif, ticket)
+        wrote = _write_reports(
+            report_plan, {"md": markdown, "html": html, "json": json_text, "sarif": sarif, "ticket": ticket},
+        )
     return Outcome(
         markdown=markdown,
         html=html,
