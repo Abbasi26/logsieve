@@ -252,6 +252,19 @@ def os_api_key() -> str | None:
 def _reveal(args: argparse.Namespace) -> int:
     passphrase = passphrase_from_env()
     key = _vault_key(args.vault, args.vault_key, passphrase)
+    if args.output is not None:
+        protected = (args.vault, key)
+        for source in protected:
+            if source is None:
+                continue
+            same_path = args.output.resolve() == source.resolve()
+            if not same_path:
+                try:
+                    same_path = args.output.samefile(source)
+                except FileNotFoundError:
+                    pass
+            if same_path:
+                raise LogsieveError("--output must not overwrite the vault or key file", code=2)
     mapping = load_mapping(args.vault, passphrase=passphrase, key_path=key)
     if args.input is not None:
         text = args.input.read_text(encoding="utf-8")

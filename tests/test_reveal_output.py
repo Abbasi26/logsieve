@@ -1,0 +1,66 @@
+"""The reveal CLI must not replace the only copy of its decryption material."""
+
+import os
+
+import pytest
+
+from logsieve.cli import main
+from logsieve.pseudo import Mapping, save_mapping
+
+
+@pytest.fixture
+def reveal_files(tmp_path, monkeypatch):
+    monkeypatch.delenv("LOGSIEVE_VAULT_PASSPHRASE", raising=False)
+    mapping = Mapping()
+    token = mapping.token("HOST", "demo.example", "demo.example")
+    vault = tmp_path / "mapping.json"
+    default_key = tmp_path / "mapping.json.key"
+    custom_key = tmp_path / "separate.key"
+    save_mapping(mapping, vault, key_path=default_key)
+    custom_key.write_bytes(default_key.read_bytes())
+    report = tmp_path / "report.txt"
+    report.write_text(f"Host: {token}\n", encoding="utf-8")
+    return vault, default_key, custom_key, report
+
+
+@pytest.mark.parametrize(
+    ("target", "alias"),
+    [("vault", "direct"), ("default key", "direct"), ("custom key", "direct"),
+     ("vault", "symlink"), ("default key", "hardlink")],
+)
+def test_reveal_refuses_vault_and_key_aliases(reveal_files, target, alias, capsys):
+    vault, default_key, custom_key, report = reveal_files
+    protected = {"vault": vault, "default key": default_key, "custom key": custom_key}
+    selected = protected[target]
+    original = {path: path.read_bytes() for path in protected.values()}
+    output = selected
+    if alias != "direct":
+        output = vault.parent / "output.txt"
+        try:
+            if alias == "symlink":
+                output.symlink_to(selected)
+            else:
+                os.link(selected, output)
+        except (NotImplementedError, OSError) as exc:
+            pytest.skip(f"{alias} not available: {exc}")
+    argv = ["reveal", "--vault", str(vault), "--input", str(report), "--output", str(output)]
+    if target == "custom key":
+        argv += ["--vault-key", str(custom_key)]
+
+    assert main(argv) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "must not overwrite the vault or key file" in captured.err
+    assert "demo.example" not in captured.err
+    assert {path: path.read_bytes() for path in protected.values()} == original
+
+
+def test_reveal_with_separate_output_and_stdout_still_works(reveal_files, capsys):
+    vault, _, _, report = reveal_files
+    output = vault.parent / "revealed.txt"
+    argv = ["reveal", "--vault", str(vault), "--input", str(report)]
+    assert main([*argv, "--output", str(output)]) == 0
+    assert output.read_text(encoding="utf-8") == "Host: demo.example\n"
+    assert main(argv) == 0
+    assert capsys.readouterr().out == "Host: demo.example\n"
