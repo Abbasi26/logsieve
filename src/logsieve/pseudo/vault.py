@@ -6,6 +6,8 @@ import os
 import stat
 from pathlib import Path
 
+from logsieve.atomic import write_text
+
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -103,6 +105,8 @@ def save_mapping(
     A passphrase uses PBKDF2-HMAC-SHA256. Without one, a Fernet key is written
     to ``key_path`` (mode 0600 on POSIX). The vault file never stores the key.
     """
+    if key_path is not None and key_path.resolve() == path.resolve():
+        raise LogsieveError("vault and key file must have different paths")
     path.parent.mkdir(parents=True, exist_ok=True)
     if passphrase:
         salt = os.urandom(16)
@@ -121,7 +125,12 @@ def save_mapping(
             key = key_path.read_bytes().strip()
         else:
             key = Fernet.generate_key()
-            key_path.write_bytes(key + b"\n")
+            # Never overwrite a key created concurrently by a different run.
+            descriptor = os.open(key_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(key + b"\n")
+                stream.flush()
+                os.fsync(stream.fileno())
             _restrict(key_path)
         fernet = Fernet(key)
         envelope = {
@@ -129,7 +138,7 @@ def save_mapping(
             "kdf": "fernet-keyfile",
             "ciphertext": fernet.encrypt(mapping.to_json()).decode("ascii"),
         }
-    path.write_text(json.dumps(envelope, indent=2) + "\n", encoding="utf-8")
+    write_text(path, json.dumps(envelope, indent=2) + "\n")
     _restrict(path)
 
 
