@@ -64,3 +64,27 @@ def test_reveal_with_separate_output_and_stdout_still_works(reveal_files, capsys
     assert output.read_text(encoding="utf-8") == "Host: demo.example\n"
     assert main(argv) == 0
     assert capsys.readouterr().out == "Host: demo.example\n"
+
+
+@pytest.mark.parametrize("alias", ["direct", "symlink", "hardlink"])
+def test_reveal_refuses_to_replace_scrubbed_input(reveal_files, alias, capsys):
+    vault, _, _, report = reveal_files
+    original = report.read_bytes()
+    output = report
+    if alias != "direct":
+        output = vault.parent / "alias.txt"
+        try:
+            if alias == "symlink":
+                output.symlink_to(report)
+            else:
+                os.link(report, output)
+        except (NotImplementedError, OSError) as exc:
+            pytest.skip(f"{alias} not available: {exc}")
+
+    assert main(["reveal", "--vault", str(vault), "--input", str(report), "--output", str(output)]) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "must not overwrite the input report" in captured.err
+    assert "demo.example" not in captured.err
+    assert report.read_bytes() == output.read_bytes() == original
