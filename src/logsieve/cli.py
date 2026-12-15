@@ -268,7 +268,12 @@ def _reveal(args: argparse.Namespace) -> int:
                 raise LogsieveError(f"--output must not overwrite {label}", code=2)
     mapping = load_mapping(args.vault, passphrase=passphrase, key_path=key)
     if args.input is not None:
-        text = args.input.read_text(encoding="utf-8")
+        try:
+            text = args.input.read_text(encoding="utf-8")
+        except UnicodeError as exc:
+            raise LogsieveError("input report is not valid UTF-8", code=2) from exc
+        except OSError as exc:
+            raise LogsieveError(f"cannot read input report: {exc.strerror}", code=2) from exc
     else:
         text = sys.stdin.read()
     revealed = mapping.reveal(text)

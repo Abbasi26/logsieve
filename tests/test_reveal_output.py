@@ -88,3 +88,23 @@ def test_reveal_refuses_to_replace_scrubbed_input(reveal_files, alias, capsys):
     assert "must not overwrite the input report" in captured.err
     assert "demo.example" not in captured.err
     assert report.read_bytes() == output.read_bytes() == original
+
+@pytest.mark.parametrize("unreadable", ["missing", "directory", "encoding"])
+def test_reveal_unreadable_report_is_a_clean_error(reveal_files, unreadable, capsys):
+    vault, _, _, report = reveal_files
+    output = report.parent / "existing.txt"
+    output.write_bytes(b"keep this")
+    if unreadable == "encoding":
+        report.write_bytes(b"private marker: \xff")
+    elif unreadable == "directory":
+        report = report.parent
+    else:
+        report = report.parent / "missing.txt"
+
+    assert main(["reveal", "--vault", str(vault), "--input", str(report), "--output", str(output)]) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert ("not valid UTF-8" if unreadable == "encoding" else "cannot read input report") in captured.err
+    assert "private marker" not in captured.err
+    assert output.read_bytes() == b"keep this"
