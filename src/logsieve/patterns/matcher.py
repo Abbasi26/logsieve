@@ -161,7 +161,18 @@ def _pattern_from_dict(data: dict, origin: str) -> Pattern:
 
 
 def load_pattern_file(path: Path) -> list[Pattern]:
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise LogsieveError(f"{path}: pattern file is not valid UTF-8") from exc
+    except OSError as exc:
+        raise LogsieveError(f"{path}: cannot read pattern file ({exc.strerror or type(exc).__name__})") from exc
+    try:
+        raw = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+        raise LogsieveError(f"{path}: invalid pattern YAML{location}") from exc
     if raw is None:
         return []
     if isinstance(raw, dict):
