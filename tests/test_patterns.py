@@ -1,3 +1,6 @@
+import pytest
+
+from logsieve.cli import main
 from logsieve.models import LogEvent
 from logsieve.patterns import load_builtin, load_patterns
 from logsieve.patterns.matcher import LIBRARY_DIR
@@ -60,7 +63,28 @@ def test_duplicate_pattern_id_is_an_error(tmp_path):
         encoding="utf-8",
     )
     from logsieve.errors import LogsieveError
-    import pytest
 
     with pytest.raises(LogsieveError, match="duplicate pattern id"):
         load_patterns(LIBRARY_DIR, tmp_path)
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("sources", "https://example.test/source"),
+    ("codes", "0x80000001"),
+    ("signatures", "offline"),
+    ("event_ids", "20"),
+    ("fix_hints", "check settings"),
+    ("symptom_of", "offline"),
+])
+def test_pattern_list_rejects_scalar_field(tmp_path, capsys, field, value):
+    import yaml
+
+    pattern = {"id": "test-pattern", "title": "test", "codes": ["99999"],
+               "sources": ["https://example.test/source"]}
+    pattern[field] = value
+    (tmp_path / "custom.yaml").write_text(yaml.safe_dump([pattern]), encoding="utf-8")
+    assert main(["patterns", "--pattern-dir", str(tmp_path), "--json"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"test-pattern field {field} must be a list" in captured.err
+    assert "Traceback" not in captured.err
