@@ -104,6 +104,15 @@ def _code_regexes(code: str) -> list[re.Pattern]:
     return [re.compile(rf"(?i)\b{re.escape(raw)}\b")]
 
 
+def _pattern_list(data: dict, field: str, origin: str, identifier: str) -> list:
+    value = data.get(field)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise LogsieveError(f"{origin}: {identifier} field {field} must be a list")
+    return value
+
+
 def _pattern_from_dict(data: dict, origin: str) -> Pattern:
     if not isinstance(data, dict):
         raise LogsieveError(f"{origin}: pattern entry is not a mapping")
@@ -117,13 +126,13 @@ def _pattern_from_dict(data: dict, origin: str) -> Pattern:
         raise LogsieveError(f"{origin}: {identifier} has unknown severity {severity}")
     if confidence not in CONFIDENCE:
         raise LogsieveError(f"{origin}: {identifier} has unknown confidence {confidence}")
-    sources = [str(item).strip() for item in data.get("sources") or [] if str(item).strip()]
+    sources = [str(item).strip() for item in _pattern_list(data, "sources", origin, identifier) if str(item).strip()]
     if not sources:
         raise LogsieveError(f"{origin}: {identifier} needs at least one source URL")
-    codes = [str(item).strip() for item in data.get("codes") or [] if str(item).strip()]
-    signatures = [str(item) for item in data.get("signatures") or [] if str(item).strip()]
+    codes = [str(item).strip() for item in _pattern_list(data, "codes", origin, identifier) if str(item).strip()]
+    signatures = [str(item) for item in _pattern_list(data, "signatures", origin, identifier) if str(item).strip()]
     event_ids: list[tuple[str, str]] = []
-    for item in data.get("event_ids") or []:
+    for item in _pattern_list(data, "event_ids", origin, identifier):
         if not isinstance(item, dict):
             raise LogsieveError(f"{origin}: {identifier} has a bad event_ids entry")
         event_ids.append((str(item.get("provider") or "").strip(), str(item.get("id") or "").strip()))
@@ -136,10 +145,10 @@ def _pattern_from_dict(data: dict, origin: str) -> Pattern:
         confidence=confidence,
         uncertain=bool(data.get("uncertain", False)),
         category=str(data.get("category") or "unknown").strip(),
-        symptom_of=[str(item) for item in data.get("symptom_of") or []],
+        symptom_of=[str(item) for item in _pattern_list(data, "symptom_of", origin, identifier)],
         area=str(data.get("area") or "").strip(),
         explanation=str(data.get("explanation") or "").strip(),
-        fix_hints=[str(item).strip() for item in data.get("fix_hints") or [] if str(item).strip()],
+        fix_hints=[str(item).strip() for item in _pattern_list(data, "fix_hints", origin, identifier) if str(item).strip()],
         sources=sources,
         notes=str(data.get("notes") or "").strip(),
         constant=str(data.get("constant") or "").strip(),
