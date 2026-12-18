@@ -27,7 +27,10 @@ def _files(target: Path) -> list[Path]:
     if target.is_file():
         return [target]
     if target.is_dir():
-        return sorted([*target.glob("*.yaml"), *target.glob("*.yml")])
+        files = sorted(path for path in [*target.glob("*.yaml"), *target.glob("*.yml")] if path.is_file())
+        if not files:
+            raise LogsieveError(f"{target}: no YAML pattern files found")
+        return files
     raise LogsieveError(f"pattern path not found: {target}")
 
 
@@ -56,7 +59,12 @@ def lint_patterns(targets: list[Path], *, against_builtin: bool = True) -> LintR
     files = 0
     count = 0
     for target in targets:
-        for path in _files(target):
+        try:
+            target_files = _files(target)
+        except (LogsieveError, OSError) as exc:
+            problems.append(str(exc))
+            continue
+        for path in target_files:
             files += 1
             try:
                 patterns = load_pattern_file(path)
