@@ -40,7 +40,7 @@ logsieve demo
 pytest
 ```
 
-On Windows, activate with `.venv\Scripts\activate`. `logsieve demo` needs no network and no real logs. It writes `./logsieve-demo-out/` (the report, a generated `.evtx`, and a vault). That directory is the demo's explicit output. The command does not modify any endpoint.
+On Windows, activate with `.venv\Scripts\activate`. `logsieve demo` needs no network and no real logs. It writes `./logsieve-demo-out/` (the report, a generated `.evtx`, and a vault). That directory is the demo's explicit output. For another run, use `logsieve demo --output <new-directory>` or an empty directory; existing files are not overwritten. The command does not modify any endpoint.
 
 This is the start of a real run:
 

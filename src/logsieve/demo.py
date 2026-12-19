@@ -37,13 +37,20 @@ IDENTIFIERS = (
 
 
 def run_demo(output: Path) -> int:
-    output.mkdir(parents=True, exist_ok=True)
-    log_dir = output / "logs"
-    if log_dir.exists():
-        shutil.rmtree(log_dir)
-    log_dir.mkdir()
     if not DEMO_LOGS.is_dir():
         raise LogsieveError(f"bundled demo logs are missing: {DEMO_LOGS}")
+    try:
+        if output.is_symlink() or (output.exists() and not output.is_dir()):
+            raise LogsieveError(f"demo output is not a regular directory: {output}", code=2)
+        output.mkdir(parents=True, exist_ok=True)
+        if any(output.iterdir()):
+            raise LogsieveError(
+                f"demo output directory is not empty; choose a fresh --output: {output}", code=2,
+            )
+        log_dir = output / "logs"
+        log_dir.mkdir()
+    except OSError as exc:
+        raise LogsieveError(f"cannot prepare demo output {output}: {exc}", code=2) from exc
     for path in sorted(DEMO_LOGS.iterdir()):
         if path.is_file():
             shutil.copy(path, log_dir / path.name)
