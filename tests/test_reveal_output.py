@@ -108,3 +108,25 @@ def test_reveal_unreadable_report_is_a_clean_error(reveal_files, unreadable, cap
     assert ("not valid UTF-8" if unreadable == "encoding" else "cannot read input report") in captured.err
     assert "private marker" not in captured.err
     assert output.read_bytes() == b"keep this"
+
+
+@pytest.mark.parametrize("kind", ["directory", "blocked-parent"])
+def test_reveal_unwritable_output_is_a_clean_error(reveal_files, kind, capsys):
+    vault, _, _, report = reveal_files
+    occupied = report.parent / "occupied"
+    if kind == "directory":
+        occupied.mkdir()
+        sentinel = occupied / "keep.txt"
+        output = occupied
+    else:
+        sentinel = occupied
+        output = occupied / "revealed.txt"
+    sentinel.write_bytes(b"keep this")
+
+    assert main(["reveal", "--vault", str(vault), "--input", str(report), "--output", str(output)]) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot write revealed report" in captured.err
+    assert "demo.example" not in captured.err
+    assert sentinel.read_bytes() == b"keep this"
