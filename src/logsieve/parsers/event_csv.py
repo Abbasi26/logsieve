@@ -9,6 +9,15 @@ from pathlib import Path
 from logsieve.models import LogEvent, ParseResult
 from logsieve.parsers.event_xml import LEVELS
 
+CSV_LEVELS = {
+    **LEVELS,
+    "kritisch": "critical",
+    "fehler": "error",
+    "warnung": "warning",
+    "informationen": "info",
+    "ausführlich": "debug",
+}
+
 ALIASES = {
     "time": {"timecreated", "date and time", "datetime", "time", "date"},
     "level": {"level", "leveldisplayname", "severity"},
@@ -98,7 +107,7 @@ def parse_event_csv(text: str, source: Path) -> ParseResult:
         result.events.append(
             LogEvent(
                 timestamp=_parse_time(row.get(columns.get("time", ""), "") or ""),
-                severity=LEVELS.get(level.casefold(), "unknown" if not level else "info"),
+                severity=CSV_LEVELS.get(level.casefold(), "unknown" if not level else "info"),
                 source_file=str(source),
                 source_type="event_csv",
                 component=(row.get(columns.get("provider", ""), "") or "").strip(),
