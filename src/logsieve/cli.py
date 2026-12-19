@@ -258,12 +258,15 @@ def _reveal(args: argparse.Namespace) -> int:
         for source, label in protected:
             if source is None:
                 continue
-            same_path = args.output.resolve() == source.resolve()
-            if not same_path:
-                try:
-                    same_path = args.output.samefile(source)
-                except FileNotFoundError:
-                    pass
+            try:
+                same_path = args.output.resolve() == source.resolve()
+                if not same_path:
+                    try:
+                        same_path = args.output.samefile(source)
+                    except FileNotFoundError:
+                        pass
+            except OSError as exc:
+                raise LogsieveError(f"cannot write revealed report: {exc.strerror}", code=2) from exc
             if same_path:
                 raise LogsieveError(f"--output must not overwrite {label}", code=2)
     mapping = load_mapping(args.vault, passphrase=passphrase, key_path=key)
@@ -278,8 +281,11 @@ def _reveal(args: argparse.Namespace) -> int:
         text = sys.stdin.read()
     revealed = mapping.reveal(text)
     if args.output is not None:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(revealed, encoding="utf-8")
+        try:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(revealed, encoding="utf-8")
+        except OSError as exc:
+            raise LogsieveError(f"cannot write revealed report: {exc.strerror}", code=2) from exc
     else:
         sys.stdout.write(revealed)
         if revealed and not revealed.endswith("\n"):
