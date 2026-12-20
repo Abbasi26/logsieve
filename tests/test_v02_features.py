@@ -215,3 +215,10 @@ def test_diagnose_all_writes_three_files(tmp_path):
     single = tmp_path / "single.json"
     assert main(["diagnose", str(DEMO_LOGS), "--output", str(single)]) == 0
     assert json.loads(single.read_text(encoding="utf-8"))["tool"] == "logsieve"
+
+
+def test_explain_rejects_conflicting_output_modes(capsys):
+    assert main(["explain", "--json", "--open", "0x8024402C"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "not allowed with argument" in captured.err

@@ -121,8 +121,9 @@ def _parser() -> argparse.ArgumentParser:
     explain = commands.add_parser("explain", help="look up a code, constant, pattern id, or log line offline")
     explain.add_argument("query", nargs="+", help="for example 0x8024402C, -2016345060, or a pasted log line")
     explain.add_argument("--pattern-dir", type=Path, help="extra YAML patterns")
-    explain.add_argument("--json", action="store_true", help="print JSON")
-    explain.add_argument("--open", action="store_true", help="print only the first source URL (for piping to a browser)")
+    explain_format = explain.add_mutually_exclusive_group()
+    explain_format.add_argument("--json", action="store_true", help="print JSON")
+    explain_format.add_argument("--open", action="store_true", help="print only the first source URL (for piping to a browser)")
     explain.set_defaults(func=_explain)
     return parser
 
