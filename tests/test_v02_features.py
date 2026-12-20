@@ -1,7 +1,5 @@
 import json
 
-import pytest
-
 from logsieve.cli import main
 from logsieve.demo import DEMO_LOGS
 from logsieve.explain import code_forms, explain, first_source
@@ -220,9 +218,7 @@ def test_diagnose_all_writes_three_files(tmp_path):
 
 
 def test_explain_rejects_conflicting_output_modes(capsys):
-    with pytest.raises(SystemExit) as exc:
-        main(["explain", "--json", "--open", "0x8024402C"])
-    assert exc.value.code == 2
+    assert main(["explain", "--json", "--open", "0x8024402C"]) == 2
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "not allowed with argument" in captured.err
