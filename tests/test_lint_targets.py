@@ -1,3 +1,5 @@
+import pytest
+
 from logsieve.cli import main
 from logsieve.patterns.matcher import LIBRARY_DIR
 
@@ -16,3 +18,12 @@ def test_patterns_check_reports_bad_target_and_still_checks_later_file(tmp_path,
     output = capsys.readouterr()
     assert "pattern path not found:" in output.out
     assert "in 1 file(s): 1 problem(s)" in output.err
+
+
+@pytest.mark.parametrize("options", [("--json",), ("--area", "intune"), ("--pattern-dir", "unused")])
+def test_patterns_check_rejects_listing_options(options, capsys):
+    assert main(["patterns", "--check", *options]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"--check cannot be used with {options[0]}" in output.err
+    assert "checked " not in output.err

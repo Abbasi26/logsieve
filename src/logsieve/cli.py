@@ -300,6 +300,9 @@ def _demo(args: argparse.Namespace) -> int:
 
 def _patterns(args: argparse.Namespace) -> int:
     if args.check is not None:
+        for flag, value in (("--json", args.json), ("--area", args.area), ("--pattern-dir", args.pattern_dir)):
+            if value:
+                raise LogsieveError(f"--check cannot be used with {flag}; pass check paths after --check", code=2)
         targets = list(args.check) or [LIBRARY_DIR]
         result = lint_patterns(targets)
         for problem in result.problems:
