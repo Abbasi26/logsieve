@@ -86,6 +86,12 @@ def collect_events(
             continue
         warnings.extend(parsed.warnings)
         for event in parsed.events:
+            if event.timestamp is not None and event.timestamp.tzinfo is not None:
+                try:
+                    event.timestamp.astimezone(timezone.utc)
+                except (ValueError, OverflowError):
+                    warnings.append(f"{path}:{event.line_number}: timestamp outside UTC range; treating as undated")
+                    event.timestamp = None
             event.order = order
             order += 1
             events.append(event)
