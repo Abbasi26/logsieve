@@ -155,20 +155,20 @@ def _vault_key(vault: Path | None, vault_key: Path | None, passphrase: str | Non
 def _parse_utc_iso(value: str) -> datetime:
     try:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as exc:
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
         raise LogsieveError(f"invalid timestamp '{value}': {exc}", code=2) from exc
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    else:
-        dt = dt.astimezone(timezone.utc)
     return dt
 
 
 def _diagnose(args: argparse.Namespace) -> int:
     if args.fail_on and args.show_payload:
         raise LogsieveError("--fail-on cannot be used with --show-payload", code=2)
-    since = _parse_utc_iso(args.since) if args.since else None
-    until = _parse_utc_iso(args.until) if args.until else None
+    since = _parse_utc_iso(args.since) if args.since is not None else None
+    until = _parse_utc_iso(args.until) if args.until is not None else None
     if since and until and until <= since:
         raise LogsieveError("--until must be after --since", code=2)
     passphrase = passphrase_from_env()

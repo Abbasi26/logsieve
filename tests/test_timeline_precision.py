@@ -329,3 +329,45 @@ def test_collect_events_preserves_exact_timeline_order(tmp_path: Path, parser: s
     ]
     assert [event.order for event in events] == [1, 2, 3, 0, 4, 5]
     assert events[2].timestamp.tzinfo is None
+
+@pytest.mark.parametrize("flag", ["--since", "--until"])
+@pytest.mark.parametrize("bad", ["", "0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"])
+def test_cli_rejects_unrepresentable_window(tmp_path, capsys, flag, bad):
+    from logsieve.cli import main
+
+    path = tmp_path / "input.log"
+    path.write_text("2026-10-21T08:01:05Z ERROR synthetic failure\n", encoding="utf-8")
+    report = tmp_path / "report.json"
+    report.write_text("keep report", encoding="utf-8")
+    assert main(["diagnose", str(path), flag, bad, "--output", str(report)]) == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "invalid timestamp" in result.err
+    assert "Traceback" not in result.err
+    assert report.read_text(encoding="utf-8") == "keep report"
+
+
+@pytest.mark.parametrize("parser", ["plain", "journald"])
+def test_cli_preserves_events_with_unrepresentable_utc_timestamp(tmp_path, capsys, parser):
+    from logsieve.cli import main
+
+    entries = [
+        ("0001-01-01T00:00:00+01:00", "ERROR Windows Update failed 0x8024402C"),
+        ("9999-12-31T23:59:59-01:00", "ERROR synthetic future failure"),
+        ("2026-10-21T08:01:05Z", "ERROR dated synthetic failure"),
+    ]
+    path = tmp_path / "input.log"
+    if parser == "plain":
+        content = "\n".join(f"{stamp} {msg}" for stamp, msg in entries)
+    else:
+        content = "\n".join(json.dumps({"timestamp": stamp, "MESSAGE": msg, "PRIORITY": "3"}) for stamp, msg in entries)
+    path.write_text(content, encoding="utf-8")
+    args = ["diagnose", str(path), "--parser", parser, "--format", "json", "--fail-on", "error"]
+    assert main(args) == 4
+    report = json.loads(capsys.readouterr().out)
+    assert [row["time"] for row in report["timeline"]] == ["2026-10-21 08:01:05 UTC", None, None]
+    assert sum("outside UTC range" in warning for warning in report["warnings"]) == 2
+    assert main(args + ["--since", "2026-10-21T00:00:00Z"]) == 4
+    report = json.loads(capsys.readouterr().out)
+    assert len(report["timeline"]) == 1
+    assert any("2 event(s) without a timestamp" in warning for warning in report["warnings"])
