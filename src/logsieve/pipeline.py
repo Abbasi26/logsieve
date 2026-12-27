@@ -45,12 +45,49 @@ def _sort_key(event: LogEvent) -> tuple:
     return (0, stamp - datetime(1970, 1, 1, tzinfo=timezone.utc), event.order)
 
 
+def _protect_inputs(files: list[Path], destinations: list[Path], output_label: str) -> None:
+    flag = "--vault or --vault-key" if output_label == "vault or key" else "--output"
+    for destination in destinations:
+        try:
+            target = destination.stat()
+        except FileNotFoundError:
+            pass  # A fresh destination cannot be an existing input.
+        except OSError as exc:
+            raise LogsieveError(f"cannot verify {output_label} output path; choose a different {flag}", code=2) from exc
+        else:
+            try:
+                conflicts = any(os.path.samestat(target, source.stat()) for source in files)
+            except OSError as exc:
+                raise LogsieveError(f"cannot verify {output_label} output against the input logs", code=2) from exc
+            if conflicts:
+                raise LogsieveError(f"{output_label} output would overwrite an input log; choose a different {flag}", code=2)
+
+
+def _protect_vault_outputs(vault_paths: list[Path], report_paths: list[Path]) -> None:
+    pairs = [(a, b) for a in vault_paths for b in report_paths]
+    if len(vault_paths) == 2:
+        pairs.append((vault_paths[0], vault_paths[1]))
+    for first, second in pairs:
+        try:
+            same = first.resolve() == second.resolve()
+            if not same:
+                try:
+                    same = os.path.samestat(first.stat(), second.stat())
+                except FileNotFoundError:
+                    pass  # Different fresh paths cannot be existing aliases.
+        except (OSError, RuntimeError) as exc:
+            raise LogsieveError("cannot verify vault, key and report output paths", code=2) from exc
+        if same:
+            raise LogsieveError("vault, key and report output files must have different paths", code=2)
+
+
 def collect_events(
     paths: list[Path],
     parser: str,
     *,
     destinations: list[Path] | None = None,
     output_label: str = "report",
+    vault_destinations: list[Path] | None = None,
 ) -> tuple[list[LogEvent], list[str]]:
     try:
         files = iter_input_files(paths)
@@ -58,20 +95,8 @@ def collect_events(
         raise LogsieveError(f"input not found: {exc}") from exc
     if not files:
         raise LogsieveError("no input files")
-    for destination in destinations or ():
-        try:
-            target = destination.stat()
-        except FileNotFoundError:
-            pass  # A fresh destination cannot be an existing input.
-        except OSError as exc:
-            raise LogsieveError(f"cannot verify {output_label} output path; choose a different --output", code=2) from exc
-        else:
-            try:
-                conflicts = any(os.path.samestat(target, source.stat()) for source in files)
-            except OSError as exc:
-                raise LogsieveError(f"cannot verify {output_label} output against the input logs", code=2) from exc
-            if conflicts:
-                raise LogsieveError(f"{output_label} output would overwrite an input log; choose a different --output", code=2)
+    _protect_inputs(files, destinations or [], output_label)
+    _protect_inputs(files, vault_destinations or [], "vault or key")
     events: list[LogEvent] = []
     warnings: list[str] = []
     order = 0
@@ -224,8 +249,15 @@ def execute(
             code=2,
         )
     report_plan = _report_paths(output, fmt) if output is not None else []
+    vault_paths = []
+    if vault is not None and options.enabled:
+        vault_paths.append(vault)
+        if vault_key is not None:
+            vault_paths.append(vault_key)
+    report_paths = [path for path, _ in report_plan]
+    _protect_vault_outputs(vault_paths, report_paths)
     events, warnings = collect_events(
-        paths, parser, destinations=[path for path, _ in report_plan],
+        paths, parser, destinations=report_paths, vault_destinations=vault_paths,
         output_label="ticket" if fmt == "ticket" else "report",
     )
 
