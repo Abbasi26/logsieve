@@ -67,7 +67,7 @@ logsieve diagnose C:\Windows\CCM\Logs I:\Intune\Logs --output C:\Temp\logsieve-o
 
 The report has the error timeline, every matched pattern (confidence, whether it is uncertain, the public source, a redacted sample), a suspected cause, and checks. The cause is a ranking hint. Where one code is listed as a possible symptom of another, the report says so, and it says that the link is not proof. logsieve does not change the device.
 
-By default the mapping is only in memory, and reveal cannot reconstruct it later. `--vault` writes the encrypted file. Without `LOGSIEVE_VAULT_PASSPHRASE`, the key is written to `<vault>.key` (mode `0600` on POSIX). With the variable set, the vault uses PBKDF2-HMAC-SHA256 and no key file. The passphrase is not accepted as a command-line flag. `reveal --output` refuses to overwrite the vault or its key file, including through filesystem aliases.
+By default the mapping is only in memory, and reveal cannot reconstruct it later. `--vault` writes the encrypted file. Without `LOGSIEVE_VAULT_PASSPHRASE`, the key is written to `<vault>.key` (mode `0600` on POSIX). With the variable set, the vault uses PBKDF2-HMAC-SHA256 and no key file. The passphrase is not accepted as a command-line flag. Before writing, diagnosis checks that the vault and key paths are distinct from each other and report output paths, and that no output path collides with selected input logs (including filesystem aliases). `reveal --output` refuses to overwrite the vault or its key file, including through filesystem aliases.
 
 ```bash
 logsieve reveal --vault C:\Temp\logsieve-vault.json --input answer.md
