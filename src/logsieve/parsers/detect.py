@@ -55,7 +55,11 @@ def parse_path(path: Path, parser: str = "auto") -> ParseResult:
     sample = text[:8000]
     if "<Event" in sample or "<event" in sample:
         return parse_event_xml(text, path)
-    if path.suffix.lower() == ".csv" or looks_like_event_csv(text):
+    if looks_like_event_csv(text):
+        # A recognized but invalid event export must not be reinterpreted
+        # as plain text and silently lose its structured parsing warnings.
+        return parse_event_csv(text, path)
+    if path.suffix.lower() == ".csv":
         parsed = parse_event_csv(text, path)
         if parsed.events:
             return parsed

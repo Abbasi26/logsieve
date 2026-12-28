@@ -56,3 +56,48 @@ def test_localized_event_severity_keeps_its_priority(tmp_path):
     )
     parsed = parse_event_csv(csv_text, tmp_path / "events.csv")
     assert [event.severity for event in parsed.events] == ["critical", "error", "warning", "info", "debug"]
+
+
+@pytest.mark.parametrize("parser", ["auto", "event-csv"])
+@pytest.mark.parametrize(("header", "row", "field"), [
+    ("Event ID,Message,Level,Level", "31,example failure,Error,Information", "level"),
+    ("Event ID,Message,Severity,Level", "31,example failure,Error,Information", "level"),
+    ("Event ID,Message,Description", "31,example failure,other", "message"),
+    ("Event ID,ID,Message", "31,32,example failure", "event_id"),
+    ("Event ID,Message,HostName,Computer", "31,example failure,pc1.example,pc2.example", "computer"),
+])
+def test_event_csv_ambiguous_mapped_columns(tmp_path, parser, header, row, field):
+    path = tmp_path / "events.txt"
+    path.write_text(f"{header}\n{row}\n", encoding="utf-8")
+    parsed = parse_path(path, parser)
+    assert parsed.events == []
+    assert parsed.warnings == [f"{path}: CSV has ambiguous {field} columns"]
+
+
+@pytest.mark.parametrize("parser", ["auto", "event-csv"])
+def test_ambiguous_event_csv_cli_does_not_replace_report(tmp_path, parser):
+    import subprocess
+    import sys
+
+    path = tmp_path / "events.csv"
+    path.write_text("Event ID,Message,Level,Level\n31,example failure,Error,Information\n",
+                    encoding="utf-8")
+    report = tmp_path / "report.json"
+    report.write_text("previous report", encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-m", "logsieve", "diagnose", str(path),
+         "--parser", parser, "--format", "json", "--output", str(report), "--fail-on", "error"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 1
+    assert "CSV has ambiguous level columns" in result.stderr
+    assert result.stdout == ""
+    assert report.read_text(encoding="utf-8") == "previous report"
+
+
+def test_unrecognized_csv_can_still_fall_back_to_plain(tmp_path):
+    path = tmp_path / "generic.csv"
+    path.write_text("Name,Value\nexample,42\n", encoding="utf-8")
+    parsed = parse_path(path)
+    assert parsed.events
+    assert all(event.source_type == "plain" for event in parsed.events)

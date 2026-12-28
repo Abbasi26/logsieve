@@ -207,7 +207,7 @@ Exit codes: `0` success, `1` bad input or no events, `2` refused to write or sen
 | CMTrace / ConfigMgr (`<![LOG[... ]LOG]!>`), including UTF-16 | parsed, severity from the type attribute |
 | `IntuneManagementExtension.log`, `AgentExecutor.log`, and the other IME names | same grammar, labeled `ime` |
 | `.evtx` | [python-evtx](https://github.com/williballenthin/python-evtx) |
-| Exported event XML and event CSV | namespace-agnostic XML, header aliases for CSV |
+| Exported event XML and event CSV | namespace-agnostic XML, header aliases for CSV; ambiguous mapped CSV columns are rejected instead of guessed |
 | journald JSON lines | `MESSAGE`, `PRIORITY`, `__REALTIME_TIMESTAMP` or an ISO `timestamp` |
 | Anything else text | one line, one event, ISO timestamps when present |
 
