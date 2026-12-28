@@ -79,7 +79,12 @@ def parse_event_csv(text: str, source: Path) -> ParseResult:
     for field in reader.fieldnames:
         normalized = _norm_header(field)
         for key, names in ALIASES.items():
-            if normalized in names and key not in columns:
+            if normalized in names:
+                if key in columns:
+                    result.warnings.append(
+                        f"{source}: CSV has ambiguous {key} columns"
+                    )
+                    return result
                 columns[key] = field
     if "message" not in columns:
         result.warnings.append(f"{source}: CSV has no message column")
