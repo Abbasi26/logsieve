@@ -63,7 +63,11 @@ def parse_path(path: Path, parser: str = "auto") -> ParseResult:
         parsed = parse_event_csv(text, path)
         if parsed.events:
             return parsed
-    if path.suffix.lower() in {".jsonl", ".ndjson"} or looks_like_journald(text):
+    if looks_like_journald(text):
+        # Keep warnings from recognized structured exports, even if every
+        # record was rejected. Plain text would hide ambiguous severity.
+        return parse_journald(text, path)
+    if path.suffix.lower() in {".jsonl", ".ndjson"}:
         parsed = parse_journald(text, path)
         if parsed.events:
             return parsed

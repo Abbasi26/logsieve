@@ -58,6 +58,19 @@ def _timestamp(obj: dict) -> datetime | None:
     return None
 
 
+class _DuplicateField(ValueError):
+    """JSON object members must not overwrite previously decoded members."""
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateField
+        result[key] = value
+    return result
+
+
 def parse_journald(text: str, source: Path) -> ParseResult:
     result = ParseResult()
     for line_number, line in enumerate(text.splitlines(), start=1):
@@ -65,7 +78,10 @@ def parse_journald(text: str, source: Path) -> ParseResult:
         if not stripped:
             continue
         try:
-            obj = json.loads(stripped)
+            obj = json.loads(stripped, object_pairs_hook=_unique_object)
+        except _DuplicateField:
+            result.warnings.append(f"{source}:{line_number}: skipped JSON object with duplicate field names")
+            continue
         except json.JSONDecodeError:
             result.warnings.append(f"{source}:{line_number}: skipped a line that is not JSON")
             continue
